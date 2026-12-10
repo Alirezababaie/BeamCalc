@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beam Expander Calculator</title>
+<meta name="description" content="Free beam expander calculator. Enter any three of f1, f2, input diameter and output diameter and get the fourth, plus the distance between the lenses. Choose your units and use negative focal lengths for diverging lenses.">
+<style>
+:root{
+  --bg:#ffffff; --ink:#13212b; --muted:#5b6b76; --line:#d3dce2;
+  --beam:#d4302a; --glass:#7fa7bd; --accent:#0e5a7a; --calc:#e8f1f6;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:620px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.5rem;margin:8px 0 16px;letter-spacing:-.01em}
+.panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:480px){.grid{grid-template-columns:1fr}}
+label{display:block;font-size:.9rem;color:var(--muted);margin-bottom:4px}
+.row{display:flex;gap:6px}
+input,select,button{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:10px;min-height:44px}
+input{width:100%;min-width:0;font-variant-numeric:tabular-nums}
+select{flex:none;width:72px;padding:10px 4px}
+input.calc{background:var(--calc);border-color:var(--accent);font-weight:600}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.bar{display:flex;gap:8px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.bar button{cursor:pointer}
+#status{color:var(--ink);font-size:1rem;flex:1;min-width:200px}
+#status.err{color:var(--beam)}
+svg{width:100%;height:auto;display:block}
+.info{color:var(--muted);font-size:.85rem;margin:4px 0 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Beam expander calculator</h1>
+
+  <section class="panel" aria-label="Inputs">
+    <div class="grid">
+      <div><label for="f1">f₁ (lens 1)</label>
+        <div class="row"><input id="f1" type="number" inputmode="decimal" step="any"><select id="f1u" aria-label="Unit for f1"></select></div></div>
+      <div><label for="f2">f₂ (lens 2)</label>
+        <div class="row"><input id="f2" type="number" inputmode="decimal" step="any"><select id="f2u" aria-label="Unit for f2"></select></div></div>
+      <div><label for="din">Input diameter</label>
+        <div class="row"><input id="din" type="number" inputmode="decimal" step="any"><select id="dinu" aria-label="Unit for input diameter"></select></div></div>
+      <div><label for="dout">Output diameter</label>
+        <div class="row"><input id="dout" type="number" inputmode="decimal" step="any"><select id="doutu" aria-label="Unit for output diameter"></select></div></div>
+    </div>
+    <div class="bar">
+      <span id="status" aria-live="polite"></span>
+      <button type="button" id="reset">Reset</button>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Diagram">
+    <svg viewBox="0 0 600 200" role="img" aria-label="Schematic of the beam through both lenses" id="svg"></svg>
+  </section>
+
+  <p class="info">M = |f₂/f₁|, D_out = M·D_in. Negative f = diverging lens. Ideal thin lenses.</p>
+</main>
+
+<script>
+(function(){
+  var $ = function(id){return document.getElementById(id)};
+  var F = ["f1","f2","din","dout"];
+  var UNITS = [["um","µm",0.001],["mm","mm",1],["cm","cm",10],["m","m",1000],["in","in",25.4]];
+  var order = [];   // fields the user typed, oldest first
+
+  // fill unit dropdowns (default mm)
+  F.forEach(function(id){
+    var s = $(id + "u");
+    UNITS.forEach(function(u){
+      var o = document.createElement("option");
+      o.value = u[0]; o.textContent = u[1];
+      if(u[0] === "mm") o.selected = true;
+      s.appendChild(o);
+    });
+  });
+
+  function factor(id){            // millimetres per chosen unit
+    var k = $(id + "u").value;
+    for(var i = 0; i < UNITS.length; i++) if(UNITS[i][0] === k) return UNITS[i][2];
+    return 1;
+  }
+  function unitLabel(id){ var s = $(id + "u"); return s.options[s.selectedIndex].textContent; }
+
+  function fmt(x){
+    var a = Math.abs(x);
+    if(a !== 0 && (a >= 1e6 || a < 1e-4)) return x.toExponential(4);
+    return String(parseFloat(x.toPrecision(6)));
+  }
+  function num(id){               // value in mm
+    var s = $(id).value.trim();
+    if(s === "") return null;
+    var v = Number(s);
+    return isFinite(v) ? v * factor(id) : null;
+  }
+  function status(msg, err){
+    $("status").textContent = msg;
+    $("status").className = err ? "err" : "";
+  }
+
+  function onType(id){
+    order = order.filter(function(x){return x !== id});
+    if(num(id) !== null) order.push(id);
+    if(order.length > 3) order = order.slice(-3);
+    update();
+  }
+
+  function update(){
+    F.forEach(function(id){
+      $(id).classList.remove("calc");
+      if(order.indexOf(id) < 0 && document.activeElement !== $(id)) $(id).value = "";
+    });
+    if(order.length < 3){
+      status("Fill in any three values.");
+      draw(null); save();
+      return;
+    }
+
+    var v = {};
+    order.forEach(function(id){ v[id] = num(id); });
+    var target = F.filter(function(id){return order.indexOf(id) < 0})[0];
+
+    var bad = false;
+    order.forEach(function(id){
+      if((id === "f1" || id === "f2") && v[id] === 0) bad = true;
+      if((id === "din" || id === "dout") && v[id] <= 0) bad = true;
+    });
+    if(bad){
+      $(target).value = "";
+      status("Focal lengths cannot be 0. Diameters must be positive.", true);
+      draw(null);
+      return;
+    }
+
+    var r;
+    if(target === "dout") r = v.din * Math.abs(v.f2 / v.f1);
+    else if(target === "din") r = v.dout * Math.abs(v.f1 / v.f2);
+    else if(target === "f2") r = Math.abs(v.f1) * v.dout / v.din;
+    else r = (v.f2 > 0 ? -1 : 1) * Math.abs(v.f2) * v.din / v.dout;
+    v[target] = r;
+    $(target).value = fmt(r / factor(target));
+    $(target).classList.add("calc");
+
+    if(v.f1 < 0 && v.f2 < 0){
+      status("Both lenses are diverging, so the output is not collimated.", true);
+      draw(null); save(); return;
+    }
+    var sep = v.f1 + v.f2;
+    if(sep <= 0){
+      status("These lenses cannot be placed: the spacing would be negative.", true);
+      draw(null); save(); return;
+    }
+    status("Distance between lenses: " + fmt(sep / factor("f1")) + " " + unitLabel("f1"));
+    draw(v);
+    save();
+  }
+
+  function draw(v){
+    var cy = 100, x1 = 150, span = 260, x2 = x1 + span, out = "";
+    out += '<line x1="10" y1="'+cy+'" x2="590" y2="'+cy+'" stroke="var(--line)" stroke-dasharray="4 4"/>';
+    if(v){
+      var s = 70 / (Math.max(v.din, v.dout) / 2);
+      var hin = v.din / 2 * s, hout = v.dout / 2 * s;
+      var inT = cy - hin, inB = cy + hin, outT = cy - hout, outB = cy + hout, poly;
+      if(v.f1 > 0 && v.f2 > 0){
+        var fx = x1 + span * v.f1 / (v.f1 + v.f2);
+        poly = [10,inT, x1,inT, fx,cy, x2,outB, 590,outB, 590,outT, x2,outT, fx,cy, x1,inB, 10,inB];
+      } else {
+        poly = [10,inT, x1,inT, x2,outT, 590,outT, 590,outB, x2,outB, x1,inB, 10,inB];
+      }
+      out += '<polygon points="'+poly.join(" ")+'" fill="var(--beam)" fill-opacity=".22" stroke="var(--beam)" stroke-width="1.5" stroke-linejoin="round"/>';
+      out += lens(x1, v.f1 > 0) + lens(x2, v.f2 > 0);
+      out += '<text x="'+x1+'" y="196" text-anchor="middle" font-size="12" fill="var(--muted)">f₁</text>';
+      out += '<text x="'+x2+'" y="196" text-anchor="middle" font-size="12" fill="var(--muted)">f₂</text>';
+    }
+    $("svg").innerHTML = out;
+  }
+
+  function lens(x, converging){
+    var h = 85, cy = 100, p;
+    if(converging) p = "M"+x+","+(cy-h)+" Q"+(x+14)+","+cy+" "+x+","+(cy+h)+" Q"+(x-14)+","+cy+" "+x+","+(cy-h)+"Z";
+    else p = "M"+(x-9)+","+(cy-h)+" Q"+(x+3)+","+cy+" "+(x-9)+","+(cy+h)+" L"+(x+9)+","+(cy+h)+" Q"+(x-3)+","+cy+" "+(x+9)+","+(cy-h)+"Z";
+    return '<path d="'+p+'" fill="var(--glass)" fill-opacity=".35" stroke="var(--glass)" stroke-width="2"/>';
+  }
+
+  function save(){
+    var p = new URLSearchParams();
+    order.forEach(function(id){ p.set(id, $(id).value); });
+    F.forEach(function(id){ if($(id + "u").value !== "mm") p.set(id + "u", $(id + "u").value); });
+    try{ history.replaceState(null, "", p.toString() ? "?" + p.toString() : location.pathname); }catch(e){}
+  }
+
+  function load(){
+    var p = new URLSearchParams(location.search), any = false;
+    F.forEach(function(id){
+      var u = p.get(id + "u");
+      if(u && UNITS.some(function(x){return x[0] === u})) $(id + "u").value = u;
+    });
+    F.forEach(function(id){
+      if(p.has(id) && order.length < 3 && p.get(id) !== "" && isFinite(Number(p.get(id)))){
+        $(id).value = p.get(id); order.push(id); any = true;
+      }
+    });
+    if(!any){ // friendly starting example
+      $("f1").value = "-25"; $("f2").value = "100"; $("din").value = "2";
+      order = ["f1","f2","din"];
+    }
+    update();
+  }
+
+  F.forEach(function(id){
+    $(id).addEventListener("input", function(){ onType(id); });
+    $(id + "u").addEventListener("change", update);
+  });
+
+  $("reset").onclick = function(){
+    order = [];
+    F.forEach(function(id){ $(id).value = ""; });
+    update();
+    $("f1").focus();
+  };
+
+  load();
+})();
+</script>
+</body>
+</html>
