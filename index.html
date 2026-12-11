@@ -9,22 +9,31 @@
 :root{
   --ink:#13212b; --muted:#5b6b76; --line:#d3dce2;
   --beam:#d4302a; --glass:#7fa7bd; --accent:#0e5a7a; --calc:#e8f1f6;
+  --bg:#ffffff; --on-accent:#ffffff;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --ink:#e6eef2; --muted:#8fa2ae; --line:#2e414d;
+    --beam:#ff5a4f; --glass:#4f7d95; --accent:#5ec0e6; --calc:#1b3140;
+    --bg:#0d151b; --on-accent:#0d151b;
+  }
 }
 *{box-sizing:border-box}
-body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:620px;margin:0 auto;padding:24px 16px 48px}
 h1{font-size:1.5rem;margin:8px 0 16px;letter-spacing:-.01em}
-.panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+.panel{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
 .title{font-size:.9rem;color:var(--muted);margin:0 0 8px}
 .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 @media (max-width:480px){.seg{grid-template-columns:1fr 1fr}}
 .seg button{cursor:pointer;padding:8px 6px;line-height:1.2}
-.seg button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:480px){.grid{grid-template-columns:1fr}}
 label{display:block;font-size:.9rem;color:var(--muted);margin-bottom:4px}
 .row{display:flex;gap:6px}
-input,select,button{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:10px;min-height:44px}
+input,select,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;min-height:44px}
 input{width:100%;min-width:0;font-variant-numeric:tabular-nums}
 select{flex:none;width:72px;padding:10px 4px}
 input.calc{background:var(--calc);border-color:var(--accent);font-weight:600}
